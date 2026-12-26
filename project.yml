@@ -63,7 +63,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dimonsmart.maclocker.remote
         PRODUCT_MODULE_NAME: ParentRemote
-        PRODUCT_NAME: MacLocker
+        PRODUCT_NAME: ParentRemote
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1"
         INFOPLIST_FILE: Apps/iOS/Info.plist

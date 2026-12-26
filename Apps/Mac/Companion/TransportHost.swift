@@ -91,10 +91,10 @@ final class WiFiHost: @unchecked Sendable {
                     Task {
                         let reply = await self.handle(packet)
                         self.queue.async {
-                            guard self.peers[id] != nil, let reply, let framed = try? FrameCodec.frame(reply) else {
+                            guard let current = self.peers[id], let reply, let framed = try? FrameCodec.frame(reply) else {
                                 self.close(id); return
                             }
-                            peer.connection.send(content: framed, completion: .contentProcessed { [weak self] _ in
+                            current.connection.send(content: framed, completion: .contentProcessed { [weak self] _ in
                                 self?.close(id)
                             })
                         }
@@ -227,11 +227,11 @@ final class BluetoothHost: NSObject, CBPeripheralManagerDelegate, @unchecked Sen
                 Task {
                     let reply = await self.handle(packet)
                     self.queue.async {
-                        guard let current = self.peers[id], current === peer, current.generation == generation else { return }
+                        guard let current = self.peers[id], current.generation == generation else { return }
                         guard let reply, let framed = try? FrameCodec.frame(reply) else {
-                            self.reset(peer); return
+                            self.reset(current); return
                         }
-                        peer.outgoing = framed
+                        current.outgoing = framed
                         self.drain()
                     }
                 }
