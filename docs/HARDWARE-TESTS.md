@@ -12,7 +12,7 @@
 
 ## Safeguards and test setup (mandatory)
 
-1. Start on a spare Mac or a development/test system. Install macOS 13+ and a compatible Xcode; use a real iPhone (iOS 16+). Prepare the repository and build as described in the top-level README. Linux and Simulator cover only compile-independent/unit/UI mock scenarios.
+1. Start on a spare Mac or a development/test system. Install macOS 13+ and a compatible Xcode; use a real iPhone (iOS 16+). Prepare the repository and build as described in [Installation](INSTALLATION.md). Linux and Simulator cover only compile-independent/unit/UI mock scenarios.
 2. In System Settings → Users & Groups, create a **new disposable local Standard account with short name `maclocker-test`**. Do not reuse the child's regular account. Do not grant the test account administrator rights. Use an arbitrary test password, keep it local and do not enter it into MacLocker or paste it into logs. Do not configure cloud/iCloud accounts or real game saves in this account.
 3. Keep a separate known local administrator session signed in. Verify its credentials and that you can switch to it. Save any work in all sessions. The default experiment must not target an administrator or the main account. Make sure physical keyboard access is available.
 4. Check the Mac prerequisites **without sudo**:
@@ -75,7 +75,7 @@ Start with a visible simulated deadline `D`, revision `R`. Extend by exactly 60 
 
 ## Phase C — controlled OpenDirectory/GUI experiment
 
-Use the *experimental* helper for the dedicated disposable account only; never use the live child account during this phase. Start with all application channels simulated. The experimental helper deliberately uses a short deadline (not the full 120-minute product maximum). The `MacLockerPolicy` executable is the Xcode helper product (or bundled under `MacLocker.app/Contents/MacOS/MacLockerPolicy` if built that way). This is a manually started lab helper, not an installed production daemon. Obtain its absolute executable path from Xcode/README first. Keep it unchanged and in an administrator-controlled build directory, not in a child-writable folder. Never run a binary from an untrusted/writable shared directory with sudo.
+Use the *experimental* helper for the dedicated disposable account only; never use the live child account during this phase. Start with all application channels simulated. The experimental helper deliberately uses a short deadline (not the full 120-minute product maximum). The `MacLockerPolicy` executable is the Xcode helper product (or bundled under `MacLocker.app/Contents/MacOS/MacLockerPolicy` if built that way). This is a manually started lab helper, not an installed production daemon. Obtain its absolute executable path from Xcode (see [Installation](INSTALLATION.md#install-the-mac-companion)). Keep it unchanged and in an administrator-controlled build directory, not in a child-writable folder. Never run a binary from an untrusted/writable shared directory with sudo.
 
 From the separate parent administrator session, set `POLICY` to that absolute trusted path. Verify the parent account and recovery before running a short test:
 
@@ -85,6 +85,8 @@ sudo "$POLICY" configure "$(id -un)" maclocker-test
 sudo "$POLICY" status
 sudo "$POLICY" recover
 sudo "$POLICY" status
+# Recovery deliberately disarms the lab. Re-arm the same test configuration after confirming recovery:
+sudo "$POLICY" configure "$(id -un)" maclocker-test
 # In a separate parent Terminal, set the same POLICY path and keep this foreground service running:
 POLICY="/absolute/trusted/build/path/MacLockerPolicy"
 sudo "$POLICY" serve
@@ -99,7 +101,7 @@ sudo "$POLICY" status
 
 Do not execute the block blindly as one script. The recovery rehearsal and manual authentication observations below are deliberate gates. The helper only accepts the dedicated disposable standard account and a 1–120 second lab restriction, and `apply` requires the foreground `serve` process. Stop `serve` only after recovery has succeeded; the local administrative recovery must work even when transport and daemon are unavailable.
 
-1. Configure the helper with the disposable account and the separate local admin; verify standard account and recovery path. Query status. Run recovery, then status again; no owned active policy should remain. If the helper is not installed or does not yet support recovery, stop here.
+1. Configure the helper with the disposable account and the separate local admin; verify standard account and recovery path. Query status. Run recovery, then status again; no owned active policy should remain. If recovery fails, stop here. After successful recovery, re-run configure for the same disposable account to explicitly arm the lab before starting serve; recovery disarms it.
 2. From the disposable user's normal GUI session, open TextEdit, type an unsaved *dummy* document, then switch to the parent. Verify baseline password login/unlock of test account. Record only the outcome, not the password. Return to parent. If baseline unlock is already prohibited by system policy, stop rather than modify it.
 3. Apply a **short** restriction (5–120 seconds only; start with 30). Record status and deadline; verify the parent is unaffected. Test a new child password login from the user selection screen. Avoid repeated failed attempts (account lockout policy may be separate). Wait for expiry, then test successful login.
 4. Repeat while an existing child GUI session is active, entering the Lock Screen manually (Control-Command-Q). Verify that the blocked state prevents password unlock, record what happens after expiry, and confirm the dummy unsaved document survives. This does **not** prove remote GUI locking. If a separate remote session lock capability is available, test it as a different case and verify that it locks the child screen without logging the child out. If unavailable, record that immediate remote screen lock is unimplemented/unsupported.
