@@ -1,0 +1,116 @@
+name: MacLocker
+options:
+  bundleIdPrefix: com.dimonsmart.maclocker
+  deploymentTarget:
+    macOS: "13.0"
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  MacLockerCore:
+    path: .
+targets:
+  MacCompanion:
+    type: application
+    platform: macOS
+    sources:
+      - path: Apps/Mac/Companion
+        excludes:
+          - Info.plist
+      - path: Apps/Mac/PolicySupport
+    dependencies:
+      - package: MacLockerCore
+      - target: MacLockerPolicyLab
+        link: false
+    postBuildScripts:
+      - name: Bundle explicitly opt-in lab helper
+        script: |
+          set -eu
+          install -d "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/MacOS"
+          install -d "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Library/LaunchDaemons"
+          cp "$BUILT_PRODUCTS_DIR/MacLockerPolicy" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/MacOS/MacLockerPolicy"
+          cp "$SRCROOT/Apps/Mac/PolicyDaemon/com.dimonsmart.maclocker.lab.plist" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Library/LaunchDaemons/"
+        inputFiles:
+          - $(BUILT_PRODUCTS_DIR)/MacLockerPolicy
+          - $(SRCROOT)/Apps/Mac/PolicyDaemon/com.dimonsmart.maclocker.lab.plist
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/MacOS/MacLockerPolicy
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Library/LaunchDaemons/com.dimonsmart.maclocker.lab.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dimonsmart.maclocker.companion
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        PRODUCT_NAME: MacLocker
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Apps/Mac/Companion/Info.plist
+  ParentRemote:
+    type: application
+    platform: iOS
+    sources:
+      - path: Apps/iOS
+        excludes:
+          - Info.plist
+          - Tests
+    dependencies:
+      - package: MacLockerCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dimonsmart.maclocker.remote
+        PRODUCT_MODULE_NAME: ParentRemote
+        PRODUCT_NAME: ParentRemote
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        INFOPLIST_FILE: Apps/iOS/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+  ParentRemoteTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Apps/iOS/Tests
+    dependencies:
+      - target: ParentRemote
+      - package: MacLockerCore
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.dimonsmart.maclocker.remote.tests
+  MacLockerPolicyLab:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Apps/Mac/PolicyDaemon
+        excludes:
+          - "*.plist"
+      - path: Apps/Mac/PolicySupport
+    settings:
+      base:
+        PRODUCT_NAME: MacLockerPolicy
+        PRODUCT_BUNDLE_IDENTIFIER: com.dimonsmart.maclocker.policy-lab
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+schemes:
+  MacCompanion:
+    build:
+      targets:
+        MacCompanion: all
+    run:
+      config: Debug
+  ParentRemote:
+    build:
+      targets:
+        ParentRemote: all
+    test:
+      targets:
+        - ParentRemoteTests
+    run:
+      config: Debug
+  MacLockerPolicyLab:
+    build:
+      targets:
+        MacLockerPolicyLab: all
