@@ -132,28 +132,28 @@ public actor PolicyEngine {
                          error: receipt.reply.error, message: receipt.reply.message)
         case .lock, .extend, .unlock:
             guard request.expectedRevision == state.revision else {
-                return fail(.staleRevision, "Refresh status before issuing a new command")
+                return try recordFailure(request, error: .staleRevision, message: "Refresh status before issuing a new command", at: current)
             }
             let deadline: Date?
             if request.type == .unlock {
                 deadline = nil
             } else {
                 guard let duration = request.durationSeconds, (1...durationLimit).contains(duration) else {
-                    return fail(.invalidDuration, "Duration must be between 1 and \(durationLimit) seconds")
+                    return try recordFailure(request, error: .invalidDuration, message: "Duration must be between 1 and \(durationLimit) seconds", at: current)
                 }
                 if request.type == .extend {
                     guard let prior = state.lockedUntil, prior > current else {
-                        return fail(.invalidRequest, "There is no active restriction to extend")
+                        return try recordFailure(request, error: .invalidRequest, message: "There is no active restriction to extend", at: current)
                     }
                     let extended = prior.addingTimeInterval(Double(duration))
                     guard extended.timeIntervalSince(current) <= Double(durationLimit) else {
-                        return fail(.invalidDuration, "Total remaining time cannot exceed \(durationLimit) seconds")
+                        return try recordFailure(request, error: .invalidDuration, message: "Total remaining time cannot exceed \(durationLimit) seconds", at: current)
                     }
                     deadline = extended
                 } else {
                     // A second new Lock must not shorten or reset an existing restriction silently.
                     guard state.lockedUntil == nil else {
-                        return fail(.invalidRequest, "Use Extend or Unlock for an active restriction")
+                        return try recordFailure(request, error: .invalidRequest, message: "Use Extend or Unlock for an active restriction", at: current)
                     }
                     deadline = current.addingTimeInterval(Double(duration))
                 }
@@ -164,10 +164,8 @@ public actor PolicyEngine {
             var next = before
             next.revision += 1
             next.lockedUntil = deadline
-            next.receipts.removeAll { current.timeIntervalSince($0.request.sentAt) > 24 * 3600 }
-            if next.receipts.count >= 1024 { next.receipts.removeFirst(next.receipts.count - 1023) }
             let response = Reply(requestId: request.requestId, status: view(next))
-            next.receipts.append(CommandReceipt(request: request, reply: response))
+            appendReceipt(CommandReceipt(request: request, reply: response), to: &next, at: current)
             // Persist first. If the process dies after this write, restore() reconciles the
             // absolute deadline. Repeated commands will not increase it.
             try store.save(next)
@@ -198,6 +196,21 @@ public actor PolicyEngine {
                 return failure
             }
         }
+    }
+
+    private func appendReceipt(_ receipt: CommandReceipt, to snapshot: inout PolicySnapshot, at time: Date) {
+        snapshot.receipts.removeAll { time.timeIntervalSince($0.request.sentAt) > 24 * 3600 }
+        if snapshot.receipts.count >= 1024 { snapshot.receipts.removeFirst(snapshot.receipts.count - 1023) }
+        snapshot.receipts.append(receipt)
+    }
+
+    private func recordFailure(_ request: Request, error: CommandError, message: String, at time: Date) throws -> Reply {
+        let reply = Reply(requestId: request.requestId, status: view(), error: error, message: message)
+        var next = state
+        appendReceipt(CommandReceipt(request: request, reply: reply), to: &next, at: time)
+        try store.save(next)
+        state = next
+        return reply
     }
 
     private func expireIfNeeded() throws {

@@ -124,6 +124,29 @@ final class PolicyTests: XCTestCase {
         XCTAssertEqual(rejected.error, .invalidRequest)
     }
 
+    func testRejectedFutureRevisionCannotLaterBecomeValid() async throws {
+        let e = try engine()
+        let future = command(.lock, 1, 60)
+        let rejected = try await e.handle(future)
+        XCTAssertEqual(rejected.error, .staleRevision)
+        _ = try await e.handle(command(.unlock, 0))
+        let retry = try await e.handle(future)
+        XCTAssertEqual(retry, rejected)
+        let status = try await e.status()
+        XCTAssertNil(status.lockedUntil)
+        XCTAssertEqual(status.revision, 1)
+    }
+
+    func testExperimentalCapAndDetail() async throws {
+        let e = try PolicyEngine(accountId: "child", accountName: "Child", enforcement: .experimental,
+                                 store: store, enforcer: enforcer, now: { [clock] in clock.now() })
+        let capabilities = try await e.handle(command(.getCapabilities))
+        XCTAssertEqual(capabilities.capabilities?.maxDurationSeconds, 120)
+        XCTAssertTrue(capabilities.status.detail?.contains("not verified") == true)
+        let invalid = try await e.handle(command(.lock, 0, 121))
+        XCTAssertEqual(invalid.error, .invalidDuration)
+    }
+
     func testExpiredRestrictionIsRecoveredOnRestart() async throws {
         let e = try engine()
         _ = try await e.handle(command(.lock, 0, 30))
